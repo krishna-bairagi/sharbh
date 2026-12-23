@@ -10,6 +10,7 @@ mod bots;
 mod client;
 mod hub;
 mod mcp;
+mod open;
 mod orca_cli;
 mod report;
 mod workers;
@@ -47,7 +48,8 @@ use std::process::ExitCode;
 #[command(
     name = "srx",
     version,
-    about = "Unified Sharbh terminal UI (TTY) and scriptable CLI (subcommands or piped output)."
+    about = "Unified Sharbh terminal UI (TTY) and scriptable CLI (subcommands or piped output).",
+    args_conflicts_with_subcommands = true
 )]
 struct Cli {
     /// Override active built-in theme slug (e.g. sharbh-dark, patra-light, shulni, prangri, hc-dark).
@@ -86,6 +88,26 @@ struct Cli {
     /// Run a non-interactive one-shot prompt and exit.
     #[arg(short = 'p', long = "prompt")]
     prompt: Option<String>,
+    /// Wait for opened files or diff sessions to finish before exit.
+    #[arg(short = 'w', long)]
+    wait: bool,
+    /// Open a two-file diff comparison (repeatable).
+    #[arg(
+        long,
+        num_args = 2,
+        value_names = ["OLD_PATH", "NEW_PATH"],
+        action = clap::ArgAction::Append
+    )]
+    diff: Vec<String>,
+    /// Add targets to the current workspace window.
+    #[arg(short = 'a', long, conflicts_with = "new_window")]
+    add: bool,
+    /// Open targets in a new workspace window.
+    #[arg(short = 'n', long = "new", conflicts_with = "add")]
+    new_window: bool,
+    /// File paths (`path[:line[:col]]`), `-` for stdin, or validated `ssh://` remote URIs.
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -1105,6 +1127,22 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
             }
             return Ok(ExitCode::SUCCESS);
+        }
+        if !cli.paths.is_empty() || !cli.diff.is_empty() || cli.wait || cli.add || cli.new_window {
+            return open::cmd_open(open::OpenCliArgs {
+                paths: cli.paths,
+                diff: cli.diff,
+                wait: cli.wait,
+                add: cli.add,
+                new_window: cli.new_window,
+                sandbox: cli.sandbox,
+                add_dirs: cli.add_dirs,
+                output_format: cli.output_format,
+                state_dir: cli.state_dir,
+                theme: cli.theme,
+                font_profile: cli.font_profile,
+                cvd_safe: cli.cvd_safe,
+            });
         }
         if cli.smoke_render {
             let line = if cli.mini {
